@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GPT Archive · 本地对话馆</title><link rel="stylesheet" href="style.css">
+<script defer src="core.js"></script><script defer src="app.js"></script></head>
+<body>
+<header>
+<strong><svg width="30" height="30" viewBox="0 0 32 32" fill="none"><rect width="32" height="32" rx="9" fill="#166452"/><path d="M8 9h5q3 0 3 3 0-3 3-3h5v13h-5q-3 0-3 2 0-2-3-2H8ZM16 12v12" stroke="white" stroke-width="1.7"/></svg> GPT Archive</strong>
+<nav><button id="read">对话阅读</button><button id="map">分支图谱</button></nav>
+<span class="grow"></span><small id="state" role="status">本地档案</small>
+<button id="export">导出 MD</button><button class="primary" id="add">＋ 导入 ZIP</button>
+<input hidden id="file" type="file" accept=".zip,.json" multiple>
+</header>
+<main>
+<aside><input type="search" id="search" placeholder="搜索标题和正文　 Ctrl K" aria-label="搜索对话">
+<div class="bar"><small id="count"></small><button id="all">全选</button><button id="clear">清空选择</button></div>
+<div id="list"></div></aside>
+<section id="reader">
+<div id="welcome">
+<svg viewBox="0 0 240 112" width="240"><path d="M47 56H99Q112 56 112 43V34Q112 21 125 21H188M99 56Q112 56 112 69V78Q112 91 125 91H188" stroke="#82ad9f" fill="none" stroke-width="2"/>
+<g fill="#e1efe9" stroke="#70a795"><rect x="12" y="39" width="76" height="34" rx="9"/><rect x="146" y="4" width="79" height="34" rx="9"/><rect x="146" y="74" width="79" height="34" rx="9"/></g><path stroke="#276b55" stroke-width="3" stroke-linecap="round" d="M26 52h44m-44 8h22m113-43h48m-48 8h26m-26 62h44m-44 8h22"/></svg>
+<h1>从一段对话，读到每条分支</h1><p>拖入 ChatGPT 导出的 ZIP，或选择 conversations.json。<br>数据在本机解析，重新打开可继续阅读。</p>
+<button class="primary" id="pick">选择本地文件</button></div>
+<div id="head" hidden><div class="grow"><h2 id="title"></h2><small id="meta"></small></div><select id="versions" aria-label="对话版本"></select><button id="locate">定位到图谱 ↗</button></div>
+<div id="body"></div></section>
+<section id="outline"><small>提问目录</small><div id="questions"></div></section>
+<section id="tree" hidden>
+<div class="tools"><button id="scope">聚焦单树</button><button id="expand">全部展开</button><button id="fold">全部收起</button><button id="minus">−</button><button id="fit">适应窗口</button><button id="plus">＋</button></div>
+<div id="world"></div><small id="legend">连线为共同开头推断 · 拖动画布平移，滚轮缩放</small></section>
+</main>
+<dialog id="dialog"><h2>导出 Markdown</h2><p id="summary"></p><div id="order"></div>
+<label><input id="dedup" type="checkbox" checked> 合并相同的开头，注明引用篇目</label>
+<p>使用各聊天当前选中的版本，附件仅保留文字提示。</p>
+<div class="actions"><button id="cancel">取消</button><button class="primary" id="save">保存 .md</button></div></dialog>
+</body></html>
