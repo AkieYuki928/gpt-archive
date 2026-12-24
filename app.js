@@ -53,7 +53,7 @@ async function importFiles(files){
  try{
   setStatus('正在校验档案…');
   const changes=new Map();
-  for(const file of files)for(const c of await Core.read(file)){
+  for(const file of files)for(const c of await (/\.gpta$/i.test(file.name)?Portable.read(file):Core.read(file))){
    const old=changes.get(c.id)||byID.get(c.id);
    if(!old||c.updated>=old.updated){
     const pics=new Map((old?.pictures||[]).map(p=>[p.id,p]));
@@ -324,3 +324,36 @@ function appearance(){
  apply();
 }
 appearance();
+
+$('storage').onclick=()=>{
+ const pictures=new Map(chats.flatMap(c=>(c.pictures||[]).filter(p=>p.blob).map(p=>[p.id,p.blob.size])));
+ const mb=[...pictures.values()].reduce((a,b)=>a+b,0)/1048576;
+ $('storeStats').textContent=chats.length+' 个聊天 · '+pictures.size+' 张图片（图片合计 '+mb.toFixed(1)+' MiB）';
+ $('storeInfo').textContent=db?'当前浏览器配置中的 IndexedDB → gpt-archive → chats。外观保存在同一环境的本地存储。清理站点数据可能删除这些内容。':'当前为临时模式，请在关闭窗口前备份。';
+ $('profileURL').textContent=/Edg\//.test(navigator.userAgent)?'edge://version':'chrome://version';
+ $('backup').disabled=!chats.length||busy;
+ $('backupStatus').textContent='';
+ $('storeDialog').showModal();
+};
+$('storeClose').onclick=()=>$('storeDialog').close();
+$('restore').onclick=()=>$('backupFile').click();
+$('backupFile').onchange=e=>{
+ const f=e.target.files[0];e.target.value='';
+ if(f){$('storeDialog').close();importFiles([f])}
+};
+$('backup').onclick=async()=>{
+ const msg=$('backupStatus'),name='GPT-Archive-'+new Date().toISOString().slice(0,10)+'.gpta';
+ $('backup').disabled=true;
+ try{
+  const file=Portable.pack(chats);
+  if(window.showSaveFilePicker){
+   const h=await window.showSaveFilePicker({suggestedName:name});
+   const writable=await h.createWritable();await writable.write(file);await writable.close();
+   msg.textContent='已保存 '+h.name+' · '+(file.size/1048576).toFixed(1)+' MiB';
+  }else{
+   const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;a.click();
+   setTimeout(()=>URL.revokeObjectURL(a.href),60000);msg.textContent='请在浏览器下载记录中查看文件。';
+  }
+ }catch(e){msg.textContent=e.name==='AbortError'?'已取消保存':e.message}
+ finally{$('backup').disabled=false}
+};
