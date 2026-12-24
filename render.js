@@ -14,7 +14,8 @@ function renderText(parent,body,q){
  function insert(target,raw){
   if(raw.startsWith('```')){el('code',el('pre',target),raw.slice(raw.indexOf('\n')+1,-3));return}
   if(raw.startsWith('`')){el('code',target,raw.slice(1,-1));return}
-  if(raw.startsWith('<')){
+  if(/^\s*(<|\{@body)/.test(raw)){
+   try{Widgets.render(target,raw);return}catch{}
    const details=el('details',target);el('summary',details,'交互图形 · 查看原始代码');el('pre',details,raw);return;
   }
   const block=raw.startsWith('\\[')||raw.startsWith('$$');
@@ -33,7 +34,8 @@ function renderText(parent,body,q){
    else text(target,part.replace(/\\\|/g,'|'));
   }
  }
- const lines=body.replace(/\u0000/g,'').replace(/\r\n?/g,'\n').replace(token,raw=>'\u0000'+(blocks.push(raw)-1)+'\u0000').split('\n');
+ const save=raw=>'\u0000'+(blocks.push(raw)-1)+'\u0000';
+ const lines=Widgets.protect(body.replace(/\u0000/g,'').replace(/\r\n?/g,'\n'),save).replace(token,save).split('\n');
  const cells=s=>s.trim().replace(/^\||(?<!\\)\|$/g,'').split(/(?<!\\)\|/).map(x=>x.trim());
  for(let i=0;i<lines.length;i++){
   const line=lines[i],sep=cells(lines[i+1]||'');
