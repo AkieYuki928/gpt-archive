@@ -55,7 +55,13 @@ async function importFiles(files){
   const changes=new Map();
   for(const file of files)for(const c of await Core.read(file)){
    const old=changes.get(c.id)||byID.get(c.id);
-   if(!old||c.updated>old.updated)changes.set(c.id,c);
+   if(!old||c.updated>=old.updated){
+    const pics=new Map((old?.pictures||[]).map(p=>[p.id,p]));
+    for(const p of c.pictures||[])if(p.blob||!pics.get(p.id)?.blob)pics.set(p.id,p);
+    if(!old||c.updated>old.updated||!old.pictures||pics.size>old.pictures.length||[...pics].some(([id,p])=>p.blob&&!old.pictures.some(x=>x.id===id&&x.blob))){
+     c.pictures=[...pics.values()];changes.set(c.id,c);
+    }
+   }
   }
   if(db&&changes.size)await transaction(s=>{for(const c of changes.values())s.put(c)},'readwrite');
   for(const [id,c] of changes){byID.set(id,c);versions.delete(id);positions.delete(id)}
@@ -120,6 +126,8 @@ function read(i){
  sel.value=version(c);
  body.replaceChildren();$('questions').replaceChildren();
  let n=0;
+ releasePictures();
+ const remaining=new Set(c.pictures||[]);
  messages.forEach((m,j)=>{
   const user=m.role==='user',a=el('article',body,null,m.role);
   if(user){
@@ -129,6 +137,8 @@ function read(i){
   const by=el('div',a,user?'Q'+n+'　我':'ChatGPT','by');
   el('small',by,[m.time?new Date(m.time*1000).toLocaleString('zh-CN'):'',m.model].filter(Boolean).join(' · '));
   const t=el('div',a,null,'text');
+  if(!rawView)renderText(t,m.body.replace(/\[附件 · image_asset_pointer\]/g,()=>m.files?.some(id=>c.pictures?.some(p=>p.id===id&&p.blob))?'':'[图片缺失]'),q);
+  else {
   if(!q)t.textContent=m.body;
   else {
    let start=0;
@@ -137,9 +147,16 @@ function read(i){
     t.append(m.body.slice(start,hit.index));el('mark',t,hit[0]);start=hit.index+hit[0].length;
    }
    t.append(m.body.slice(start));
-  }
+  }}
+  for(const item of remaining)if(item.mid===m.id||m.files?.includes(item.id)){picture(a,item);remaining.delete(item)}
  });
  if(!messages.length)el('p',body,'此路径没有可显示的文字消息。');
+ if(remaining.size){
+  const gallery=el('article',body,null,'gallery');
+  el('div',gallery,'本对话的其他图片 · '+remaining.size,'by');
+  el('small',gallery,'文件库记录，未定位到当前路径中的具体消息');
+  for(const item of remaining)picture(gallery,item);
+ }
  body.scrollTop=positions.get(c.id)||0;
  if(i!=null)jump(i);
 }
@@ -261,4 +278,49 @@ $('save').onclick=async()=>{
   $('dialog').close();
  }catch(e){if(e.name!=='AbortError')alert(e.message)}
 };
+let rawView=false;
+$('format').onclick=()=>{rawView=!rawView;$('format').textContent=rawView?'排版':'原文';positions.set(current.id,$('body').scrollTop);read()};
+$('closeViewer').onclick=()=>$('viewer').close();
+$('viewer').onclose=()=>$('large').removeAttribute('src');
 start();
+
+function appearance(){
+ const root=document.documentElement,system=matchMedia('(prefers-color-scheme: dark)');
+ const mode=$('mode'),accent=$('accent'),opacity=$('opacity');
+ let wallpaper='';
+ function apply(){
+  root.dataset.mode=mode.value==='auto'?(system.matches?'dark':'light'):mode.value;
+  root.style.setProperty('--accent',accent.value);
+  root.style.setProperty('--amount',wallpaper?opacity.value+'%':'0%');
+  root.style.setProperty('--wall',wallpaper?'url("'+wallpaper+'")':'none');
+  try{localStorage.setItem('look',JSON.stringify([mode.value,accent.value,opacity.value,wallpaper]))}
+  catch{setStatus('外观仅在本次打开时生效')}
+ }
+ try{
+  const config=JSON.parse(localStorage.getItem('look'));
+  if(config){[mode.value,accent.value,opacity.value]=config;if(/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(config[3]))wallpaper=config[3]}
+ }catch{}
+ system.onchange=mode.onchange=opacity.oninput=accent.oninput=apply;
+ $('theme').onclick=()=>$('settings').showModal();
+ $('done').onclick=()=>$('settings').close();
+ for(const color of ['#156450','#2860ae','#7152a6','#b24068','#bd5324','#426168']){
+  const swatch=btn($('swatches'),'',()=>{accent.value=color;apply()});
+  swatch.style.background=color;swatch.title=color;swatch.setAttribute('aria-label',color);
+ }
+ $('chooseBg').onclick=()=>$('wall').click();
+ $('wall').onchange=async e=>{
+  const file=e.target.files[0];e.target.value='';if(!file)return;
+  try{
+   if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>32*1024*1024)throw Error('请选择 32 MiB 内的 PNG、JPEG 或 WebP');
+   const img=await createImageBitmap(file),canvas=document.createElement('canvas');
+   const ratio=Math.min(1,1680/Math.max(img.width,img.height));
+   canvas.width=Math.max(1,Math.round(img.width*ratio));canvas.height=Math.max(1,Math.round(img.height*ratio));
+   canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);img.close();
+   wallpaper=canvas.toDataURL('image/jpeg',.8);apply();
+  }catch(err){alert('背景读取失败 · '+err.message)}
+ };
+ $('removeBg').onclick=()=>{wallpaper='';apply()};
+ $('reset').onclick=()=>{wallpaper='';mode.value='auto';accent.value='#156450';opacity.value=24;apply()};
+ apply();
+}
+appearance();
