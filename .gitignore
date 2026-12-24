@@ -6,3 +6,5 @@ data/
 *.json
 *.o
 *.obj
+
+*.gpta
