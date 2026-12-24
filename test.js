@@ -19,6 +19,14 @@ async function main(){
  await assert.rejects(Core.read(new File(['bad'],'bad.zip')));
  if(process.argv[2]){
   const chats=await Core.read(new File([require('fs').readFileSync(process.argv[2])],'archive.zip'));
+  const portable=require('./portable.js'),snapshot=portable.pack(chats);
+  const restored=await portable.read(snapshot);
+  assert(JSON.stringify(restored.map(c=>c.versions))===JSON.stringify(chats.map(c=>c.versions)));
+  const images=cs=>cs.flatMap(c=>c.pictures.filter(p=>p.blob).map(p=>p.blob));
+  const left=images(chats),right=images(restored);
+  assert.equal(left.length,right.length);
+  for(let i=0;i<left.length;i++)assert.deepEqual(await left[i].arrayBuffer(),await right[i].arrayBuffer());
+  await assert.rejects(portable.read(snapshot.slice(0,-1)));
   const data=chats.map(c=>[c,c.versions[0]]);
   const pics=[...new Map(chats.flatMap(c=>(c.pictures||[]).map(p=>[p.id,p]))).values()];
   assert(pics.every(p=>p.blob?.size>0||p.error));
