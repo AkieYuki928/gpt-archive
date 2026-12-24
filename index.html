@@ -3,14 +3,14 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GPT Archive · 本地对话馆</title><link rel="stylesheet" href="style.css">
-<script defer src="core.js"></script><script defer src="katex.js"></script><script defer src="render.js"></script><script defer src="app.js"></script></head>
+<script defer src="core.js"></script><script defer src="katex.js"></script><script defer src="acorn.js"></script><script defer src="widgets.js"></script><script defer src="render.js"></script><script defer src="portable.js"></script><script defer src="app.js"></script></head>
 <body>
 <header>
 <strong><svg width="30" height="30" viewBox="0 0 32 32" fill="none"><rect width="32" height="32" rx="9" fill="#166452"/><path d="M8 9h5q3 0 3 3 0-3 3-3h5v13h-5q-3 0-3 2 0-2-3-2H8ZM16 12v12" stroke="white" stroke-width="1.7"/></svg> GPT Archive</strong>
 <nav><button id="read">对话阅读</button><button id="map">分支图谱</button></nav>
 <span class="grow"></span><small id="state" role="status">本地档案</small>
-<button id="theme">外观</button><button id="export">导出 MD</button><button class="primary" id="add">＋ 导入 ZIP</button>
-<input hidden id="file" type="file" accept=".zip,.json" multiple>
+<button id="storage">本地数据</button><button id="theme">外观</button><button id="export">导出 MD</button><button class="primary" id="add">＋ 导入 ZIP</button>
+<input hidden id="file" type="file" accept=".zip,.json,.gpta" multiple>
 </header>
 <main>
 <aside><input type="search" id="search" placeholder="搜索标题和正文　 Ctrl K" aria-label="搜索对话">
@@ -44,4 +44,15 @@
 <div class="actions"><button id="removeBg">移除图片</button><button id="reset">恢复默认</button></div>
 </dialog>
 <dialog id="viewer"><button id="closeViewer">关闭</button><img id="large" alt=""></dialog>
-</body></html>
+<dialog id="storeDialog">
+<div class="actions"><h2 class="grow">本地数据</h2><button id="storeClose">关闭</button></div>
+<p id="storeStats"></p>
+<h3>自动保存在哪里？</h3>
+<p id="storeInfo"></p>
+<p>在 Windows 上查看浏览器配置目录，请在新标签页输入 <code id="profileURL"></code>，找到“个人资料路径”（Profile Path）。请勿直接编辑其中的数据库文件。</p>
+<h3>保存一份看得见的档案</h3>
+<p>备份包含已导入的聊天、不同版本和已恢复的图片，不含原始 ZIP、其他附件及外观偏好。文件未加密，请保存在私人目录。恢复时按对话 ID 合并，保留更新的版本。</p>
+<div class="actions"><button id="restore">恢复备份</button><button id="backup" class="primary">另存为 .gpta</button></div>
+<input hidden id="backupFile" type="file" accept=".gpta">
+<p id="backupStatus" role="status"></p>
+</dialog></body></html>
