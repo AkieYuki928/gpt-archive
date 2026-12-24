@@ -104,3 +104,23 @@ figure a{display:inline-block;margin-top:5px;color:var(--green);font-size:12px;o
 #head{flex-wrap:wrap}
 #versions{max-width:148px}
 @media(max-width:1150px){#state{display:none}}
+.widget{white-space:normal;padding:16px;margin:12px 0;background:var(--paper);border:1px solid var(--line);border-radius:14px;overflow:auto;font-size:14px;line-height:1.55}
+.widget svg{max-width:100%;display:block;margin:auto;height:auto}
+.widget label,.w-row{display:flex;align-items:center;gap:10px}
+.widget input[type=range]{flex:1;min-width:70px}
+.widget output{min-width:4em;text-align:right}
+.widget hr{width:100%;border:0;border-top:1px solid var(--line);margin:2px 0}
+.widget .w-caption{color:var(--gray);font-size:12px}
+.w-card,.w-box,.w-grid-item,.w-col,.w-list{display:flex;flex-direction:column;min-width:0;gap:6px}
+.w-grid{display:grid;gap:10px}
+.w-title{font-weight:650;font-size:1.2em;color:var(--green)}
+.w-badge{border-radius:6px;padding:2px 7px;background:var(--soft);color:var(--green)}
+.w-spacer{flex:1}
+.w-box:has(>.w-box:only-child){overflow:hidden}
+#storeDialog{width:min(540px,94vw)}
+#storeDialog h3{font-size:15px;margin:18px 0 0}
+#storeDialog p{margin:10px 0 16px}
+#storeStats{background:var(--soft);padding:10px;border-radius:8px}
+#backupStatus:empty{display:none}
+@media(max-width:1230px){#state{display:none}}
+@media(max-width:840px){header{height:auto;min-height:94px;flex-wrap:wrap;gap:5px}main{height:calc(100vh - 98px)}}
