@@ -11,12 +11,18 @@ const rows=[a,b].map(c=>[c,c.versions[0]]);
 assert(Core.markdown(rows,true).includes('前 2 条消息'));
 assert(!Core.markdown(rows,false).includes('前 2 条消息'));
 assert.throws(()=>Core.parse({...base,mapping:{b:node('b','b')}}));
+const fs=require('node:fs'),vm=require('node:vm');
+const math=vm.runInNewContext(fs.readFileSync(__dirname+'/katex.js','utf8')+';katex');
+const sample=math.renderToString(String.raw`u_i=f\left(\frac{i}{n}\right)`,{output:'mathml'});
+assert(sample.includes('<mfrac>')&&sample.includes('<msub>'));
 async function main(){
  await assert.rejects(Core.read(new File(['bad'],'bad.zip')));
  if(process.argv[2]){
   const chats=await Core.read(new File([require('fs').readFileSync(process.argv[2])],'archive.zip'));
   const data=chats.map(c=>[c,c.versions[0]]);
-  console.log({chats:chats.length,messages:data.reduce((s,[c,v])=>s+v.length,0),links:Core.forest(chats).size,multi:chats.filter(c=>c.versions.length>1).length,full:Core.markdown(data,false).length,dedup:Core.markdown(data,true).length});
+  const pics=[...new Map(chats.flatMap(c=>(c.pictures||[]).map(p=>[p.id,p]))).values()];
+  assert(pics.every(p=>p.blob?.size>0||p.error));
+  console.log({images:pics.filter(p=>p.blob).length,unavailable:pics.filter(p=>!p.blob).length,chats:chats.length,messages:data.reduce((s,[c,v])=>s+v.length,0),links:Core.forest(chats).size,multi:chats.filter(c=>c.versions.length>1).length,full:Core.markdown(data,false).length,dedup:Core.markdown(data,true).length});
  }
  console.log('OK');
 }
