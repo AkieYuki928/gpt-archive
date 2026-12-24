@@ -12,7 +12,8 @@ function parse(c){
   if(meta.branching_from_conversation_title)hint=meta.branching_from_conversation_title;
   if(!['user','assistant'].includes(role)||meta.is_visually_hidden_from_conversation||!['text','multimodal_text'].includes(a?.content_type)|| (m.recipient&&m.recipient!=='all'))continue;
   const body=(a.parts||[]).map(x=>typeof x==='string'?x:x?.text||x?.transcript||'[附件 · '+(x?.content_type||'未知类型')+']').join('\n').trim();
-  if(body)msgs.set(key,{id:m.id||key,role,body,time:m.create_time,model:meta.model_slug});
+  const files=[...(a.parts||[]).filter(x=>x?.content_type==='image_asset_pointer').map(x=>x.asset_pointer?.split('/').pop()),...(meta.attachments||[]).filter(x=>x?.mime_type?.startsWith('image/')).map(x=>x?.id)].filter(Boolean);
+  if(body||files.length)msgs.set(key,{files,id:m.id||key,role,body,time:m.create_time,model:meta.model_slug});
  }
  const leaves=[...nodes.keys()].filter(k=>!parents.has(k));
  const current=nodes.has(c.current_node)?c.current_node:leaves.at(-1);
@@ -79,28 +80,73 @@ async function read(file){
  if(i<0)throw Error('ZIP 不完整或格式错误');
  const size=t.getUint32(i+12,true),start=t.getUint32(i+16,true);
  if(size>32*1024*1024||start===0xffffffff)throw Error('暂不支持 ZIP64 或超大目录');
- const dir=await bytes(start,size),d=view(dir),rows=[];
+ const dir=await bytes(start,size),d=view(dir),rows=[],entries=new Map();
+ async function extract(entry,cap){
+  const {pos,method,flags,len,packed,crc32}=entry;
+  if(len>cap)throw Error('文件过大');
+  const h=view(await bytes(pos,30)),off=pos+30+h.getUint16(26,true)+h.getUint16(28,true);
+  if(h.getUint32(0,true)!==0x04034b50||flags&1||![0,8].includes(method)||off+packed>file.size)throw Error('不支持加密或特殊压缩格式');
+  let stream=file.slice(off,off+packed).stream();
+  if(method===8)stream=stream.pipeThrough(new DecompressionStream('deflate-raw'));
+  const buf=new Uint8Array(len);let n=0;
+  const reader=stream.getReader();
+  for(;;){const {done,value}=await reader.read();if(done)break;buf.set(value,n);n+=value.length}
+  let crc=-1;for(const b of buf)crc=table[(crc^b)&255]^(crc>>>8);
+  if(n!==buf.length||(~crc>>>0)!==crc32)throw Error('ZIP 校验失败');
+  return buf;
+ }
  let total=0;
  for(let k=0;k<dir.length;){
   if(d.getUint32(k,true)!==0x02014b50)throw Error('ZIP 目录损坏');
   const u=n=>d.getUint16(k+n,true),l=n=>d.getUint32(k+n,true);
   const name=new TextDecoder().decode(dir.slice(k+46,k+46+u(28)));
-  if(/(^|\/)conversations(?:[-_]\d+)?\.json$/i.test(name)){
-   const pos=l(42),h=view(await bytes(pos,30)),off=pos+30+h.getUint16(26,true)+h.getUint16(28,true);
-   if(h.getUint32(0,true)!==0x04034b50||u(8)&1||![0,8].includes(u(10)))throw Error('不支持加密或特殊压缩格式');
-   total+=l(24);if(total>limit)throw Error('对话数据超过 256 MiB');
-   let stream=file.slice(off,off+l(20)).stream();
-   if(u(10)===8)stream=stream.pipeThrough(new DecompressionStream('deflate-raw'));
-   const buf=new Uint8Array(l(24));let n=0;
-   const reader=stream.getReader();
-   for(;;){const {done,value}=await reader.read();if(done)break;buf.set(value,n);n+=value.length}
-   let crc=-1;for(const b of buf)crc=table[(crc^b)&255]^(crc>>>8);
-   if(n!==buf.length||(~crc>>>0)!==l(16))throw Error('ZIP 校验失败');
-   for(const c of JSON.parse(decode(buf)))rows.push(parse(c));
+  const entry={pos:l(42),method:u(10),flags:u(8),len:l(24),packed:l(20),crc32:l(16)};
+  const base=name.split('/').pop();
+  if(base)entries.set(base,entry);
+  if(/^conversations(?:[-_]\d+)?\.json$/i.test(base)){
+   total+=entry.len;if(total>limit)throw Error('对话数据超过 256 MiB');
+   for(const c of JSON.parse(decode(await extract(entry,limit))))rows.push(parse(c));
   }
   k+=46+u(28)+u(30)+u(32);
  }
  if(!rows.length)throw Error('未找到 conversations.json 中的对话');
+ const lib=entries.get('library_files.json');
+ const info=lib?JSON.parse(decode(await extract(lib,32*1024*1024))):[];
+ const catalog=new Map(),byThread=new Map(),cache=new Map();
+ for(const f of Array.isArray(info)?info:[]){
+  if(!f.file_id||f.trashed_at||!/^image\/(png|jpeg|webp|gif)$/i.test(f.mime_type||''))continue;
+  catalog.set(f.file_id,f);
+  if(!byThread.has(f.origination_thread_id))byThread.set(f.origination_thread_id,[]);
+  byThread.get(f.origination_thread_id).push(f);
+ }
+ const direct=new Map();
+ for(const name of entries.keys()){
+  const match=name.match(/^(file[-_][a-z0-9]+)(?:[-.].*)?$/i);
+  if(match)direct.set(match[1],name);
+ }
+ let remaining=384*1024*1024;
+ async function picture(id){
+  if(cache.has(id))return cache.get(id);
+  const f=catalog.get(id),entry=entries.get(id+'.dat')||entries.get(direct.get(id)||id);
+  const item={id,name:f?.file_name||id,time:Date.parse(f?.file_upload_time)||0,mid:f?.origination_message_id};
+  cache.set(id,item);
+  if(!entry){item.error='压缩包中未找到图片文件';return item}
+  if(entry.len>Math.min(remaining,32*1024*1024)){item.error='图片超过本次读取上限';return item}
+  remaining-=entry.len;
+  try{
+   const data=await extract(entry,32*1024*1024),sig=String.fromCharCode(...data.slice(0,12));
+   const type=sig.startsWith('\x89PNG\r\n\x1a\n')?'png':sig.startsWith('\xff\xd8\xff')?'jpeg':/^GIF8[79]a/.test(sig)?'gif':sig.startsWith('RIFF')&&sig.endsWith('WEBP')?'webp':'';
+   if(type)item.blob=new Blob([data],{type:'image/'+type});else item.error='不支持的图片格式';
+  }catch{item.error='读取或校验失败'}
+  return item;
+ }
+ for(const c of rows){
+  const ids=new Set((byThread.get(c.id)||[]).map(f=>f.file_id));
+  for(const m of c.versions.flat())for(const id of m.files)if(catalog.has(id)||direct.has(id)||entries.has(id+'.dat'))ids.add(id);
+  c.pictures=[];
+  for(const id of ids)c.pictures.push(await picture(id));
+  c.pictures.sort((a,b)=>a.time-b.time);
+ }
  return rows;
 }
 const table=Array.from({length:256},(_,v)=>{for(let b=0;b<8;b++)v=v&1?0xedb88320^(v>>>1):v>>>1;return v});
