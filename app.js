@@ -43,11 +43,13 @@ $('manage').onclick=()=>{
  const inputs=[];
  for(const g of folders.values()){
   if(!g.pid)continue;
-  const row=el('label',box);
+  const row=el('div',box,null,'nameRow');
   el('small',row,g.pid+' · '+g.members.length+' 个对话');
-  const input=el('input',row);input.maxLength=200;input.placeholder=g.original||'输入项目名';input.value=g.alias||'';
+  el('span',row,'导入名 · '+(g.original||'未提供'));
+  const input=el('input',row);input.setAttribute('aria-label',g.title);input.maxLength=200;input.placeholder=g.original||'输入项目名';input.value=g.alias||'';
   inputs.push([g,input]);
-  el('span',row,g.members.slice(0,4).map(c=>c.title).join('、'));
+  for(const old of Naming.history(g.members[0].projectHistory))btn(row,'曾用名 · '+old,()=>{input.value=old});
+  el('span',row,g.members.slice(0,4).map(Naming.display).join('、'));
  }
  $('matchLink').value='';
  $('matchLink').oninput=e=>{
@@ -63,10 +65,15 @@ $('manage').onclick=()=>{
  $('matchInfo').textContent='';
  $('saveNames').onclick=async()=>{
   const aliases=new Map(inputs.map(([g,input])=>[g.key,input.value.trim()]));
-  const rows=chats.map(c=>aliases.has(Projects.key(c))?{...c,projectAlias:aliases.get(Projects.key(c))}:c);
+  const rows=chats.map(c=>{
+   const name=aliases.get(Projects.key(c));
+   if(name===undefined||name===(c.projectAlias||''))return c;
+   const history=[...new Set([...Naming.history(c.projectHistory),c.projectAlias])].filter(x=>x&&x!==name&&x!==c.projectName);
+   return {...c,projectAlias:name,projectHistory:history};
+  });
   try{
    if(db)await transaction(s=>{for(const c of rows)if(c.projectId)s.put(c)},'readwrite');
-   const tree=treeMode;
+   const tree=treeMode;if(!tree)positions.set(current.id,$('body').scrollTop);
    $('projectsDialog').close();reload(rows);if(tree)show(true);
    setStatus(db?'已保存本地项目名':'临时模式 · 请及时备份');
   }catch(e){alert(e.message)}
@@ -111,33 +118,14 @@ async function importFiles(files){
  busy=true;$('add').disabled=$('pick').disabled=true;
  try{
   setStatus('正在校验档案…');
-  const changes=new Map();filter='';single=false;
-  for(const file of files)for(const c of await (/\.gpta$/i.test(file.name)?Portable.read(file):Core.read(file))){
-   const old=changes.get(c.id)||byID.get(c.id);
-   if(old&&old.projectId===undefined&&typeof c.projectId==='string'&&old.updated>c.updated){
-    changes.set(c.id,{...old,projectId:c.projectId,projectName:c.projectName,projectAlias:c.projectAlias});
-   }
-   if(!old||c.updated>=old.updated){
-    if(old&&c.projectId===undefined){
-     c.projectId=old.projectId;c.projectName=old.projectName;
-    }
-    if(old&&old.projectId===c.projectId){
-     c.projectName ||= old.projectName;
-     c.projectAlias ||= old.projectAlias;
-    }
-    const pics=new Map((old?.pictures||[]).map(p=>[p.id,p]));
-    for(const p of c.pictures||[])if(p.blob||!pics.get(p.id)?.blob)pics.set(p.id,p);
-    if(!old||c.projectId!==old.projectId||c.projectName!==old.projectName||c.projectAlias!==old.projectAlias||c.updated>old.updated||!old.pictures||pics.size>old.pictures.length||[...pics].some(([id,p])=>p.blob&&!old.pictures.some(x=>x.id===id&&x.blob))){
-     c.pictures=[...pics.values()];changes.set(c.id,c);
-    }
-   }
-  }
-  const known=Projects.groups([...byID.values(),...changes.values()]);
-  for(const c of changes.values())if(c.projectId&&known.get(Projects.key(c))?.alias)c.projectAlias=known.get(Projects.key(c)).alias;
+  const batch=[];
+  for(const file of files)for(const c of await (/\.gpta$/i.test(file.name)?Portable.read(file):Core.read(file)))batch.push(c);
+  const {changes,renames}=Naming.combine(byID,batch);
   if(db&&changes.size)await transaction(s=>{for(const c of changes.values())s.put(c)},'readwrite');
   for(const [id,c] of changes){byID.set(id,c);versions.delete(id);positions.delete(id)}
-  $('search').value='';reload([...byID.values()]);
+  filter='';single=false;$('search').value='';reload([...byID.values()]);
   setStatus((db?'已保存':'临时载入')+' · 新增或更新 '+changes.size+' 个');
+  if(renames.size)showDifferences(renames);
  }catch(e){setStatus('导入失败');alert('导入失败，原有档案已保留。\n'+e.message)}
  finally{busy=false;$('add').disabled=$('pick').disabled=false}
 }
@@ -147,7 +135,7 @@ document.ondragover=e=>e.preventDefault();
 document.ondrop=e=>{e.preventDefault();importFiles([...e.dataTransfer.files])};
 function check(parent,c){
  const x=el('input',parent);x.type='checkbox';x.checked=selected.has(c.id);
- x.setAttribute('aria-label','选择 '+c.title);
+ x.setAttribute('aria-label','选择 '+Naming.display(c));
  x.onchange=()=>{if(x.checked)selected.add(c.id);else selected.delete(c.id);sync()};
  x.dataset.choice=c.id;
 }
@@ -168,13 +156,13 @@ function list(){
     }
    });
   }
-  if(!hits.length){if(q&&!c.title.toLowerCase().includes(q)&&!folder(c).title.toLowerCase().includes(q))continue;hits.push(null)}
+  if(!hits.length){if(q&&!Naming.search(c,q)&&![folder(c).title,folder(c).original,...Naming.history(c.projectHistory)].some(v=>v&&v.toLowerCase().includes(q)))continue;hits.push(null)}
   results.push(c);
   for(const h of hits){
    const row=el('div',box,null,'row'+(c===current?' active':''));
    check(row,c);
    const b=btn(row,'',()=>{if(h)versions.set(c.id,h.v);openChat(c,h?.i)});
-   el('b',b,c.title);b.title=c.title;
+   el('b',b,Naming.display(c));b.title=Naming.display(c)+(c.titleAlias?' · 导入名 '+c.title:'');
    if(h){
     const pos=h.body.toLowerCase().indexOf(q);
     el('small',b,'V'+(h.v+1)+' · '+h.body.slice(Math.max(0,pos-9),pos+45));
@@ -188,14 +176,14 @@ function jump(i){$('body').children[i]?.scrollIntoView({block:'start'})}
 function read(i){
  if(!current)return;
  const c=current,messages=path(c),body=$('body'),q=query();
- $('title').textContent=c.title;
+ $('title').textContent=Naming.display(c);$('title').title='导入名 · '+c.title;
  $('meta').textContent=folder(c).title+' · '+date(c.created)+' · '+messages.length+' 条消息';
  const link=links.get(c.id);
  if(link){
   const source=byID.get(link.parent);
   $('meta').textContent+=' · 推测分支自 ';
   const cross=folder(source)!==folder(c);
-  const go=btn($('meta'),(cross?folder(source).title+' / ':'')+source.title+' ↗',()=>{
+  const go=btn($('meta'),(cross?folder(source).title+' / ':'')+Naming.display(source)+' ↗',()=>{
    if(cross){filter='';$('project').value=''}
    openChat(source);
   });
@@ -317,10 +305,10 @@ function draw(action){
    b.title=c.title+' '+c.pid+' · 点击展开或收起';
   }else{
    check(box,c);
-   const b=btn(box,'',()=>openChat(c));el('b',b,c.title);
+   const b=btn(box,'',()=>openChat(c));el('b',b,Naming.display(c));
    const l=links.get(c.id),cross=l&&!parents.has(c.id);
    el('small',b,path(c).length+' 条 · '+(cross?'跨项目分支 ↗':l?'共同开头 '+l.n+' 条':date(c.created)));
-   b.title=c.title+(l?'\n推测来自 '+folder(byID.get(l.parent)).title+' / '+byID.get(l.parent).title:'');
+   b.title=Naming.display(c)+(l?'\n推测来自 '+folder(byID.get(l.parent)).title+' / '+Naming.display(byID.get(l.parent)):'');
   }
   if(kids.length)btn(box,collapsed.has(c.id)?'＋'+kids.length:'−',toggle);
   return top;
@@ -348,7 +336,7 @@ function preview(){
  $('dedup').disabled=order.length===1;
  order.forEach((c,i)=>{
   const row=el('div',$('order'),null,'item');
-  el('span',row,(i+1)+'. '+c.title+' · V'+(version(c)+1),'grow');
+  el('span',row,(i+1)+'. '+Naming.display(c)+' · V'+(version(c)+1),'grow');
   for(const d of [-1,1])btn(row,d<0?'↑':'↓',()=>{[order[i],order[i+d]]=[order[i+d],order[i]];preview()}).disabled=!order[i+d];
  });
 }
@@ -358,7 +346,7 @@ $('export').onclick=()=>{
 };
 $('cancel').onclick=()=>$('dialog').close();
 $('save').onclick=async()=>{
- const md=Core.markdown(order.map(c=>[c,path(c)]),$('dedup').checked);
+ const md=Core.markdown(order.map(c=>[{...c,exportProject:folder(c).title},path(c)]),$('dedup').checked);
  const file=new Blob([md],{type:'text/markdown;charset=utf-8'});
  const name='GPT-Archive-'+new Date().toISOString().slice(0,10)+'.md';
  try{
@@ -450,3 +438,57 @@ $('backup').onclick=async()=>{
  }catch(e){msg.textContent=e.name==='AbortError'?'已取消保存':e.message}
  finally{$('backup').disabled=false}
 };
+
+function editName(c){
+ if(!c||busy)return;
+ const input=$('alias'),box=$('sourceNames');
+ input.value=c.titleAlias||'';
+ box.replaceChildren();
+ el('small',box,'导入名 · 清空本地名称即可使用');
+ btn(box,c.title,()=>{input.value='';input.focus()});
+ const history=Naming.history(c.titleHistory);
+ if(history.length)el('small',box,'其他名称 · 点击设为本地名');
+ for(const name of history)btn(box,name,()=>{input.value=name;input.focus()});
+ $('renameForm').onsubmit=async e=>{
+  e.preventDefault();
+  if(busy||byID.get(c.id)!==c)return;
+  const alias=input.value.trim();
+  const past=[...new Set([...history,c.titleAlias])].filter(t=>t&&t!==alias&&t!==c.title);
+  const row={...c,titleAlias:alias,titleHistory:past};
+  $('saveRename').disabled=true;
+  try{
+   if(db)await transaction(s=>s.put(row),'readwrite');
+   byID.set(c.id,row);chats[chats.indexOf(c)]=row;
+   const group=folder(c);
+   group.members[group.members.indexOf(c)]=row;
+   if(current===c){
+    current=row;
+    $('title').textContent=Naming.display(row);
+   }
+   $('renameDialog').close();list();
+   if(treeMode)draw();
+   else if(current!==row&&links.get(current.id)?.parent===row.id){positions.set(current.id,$('body').scrollTop);read()}
+   if($('differences').open)diffList();
+   setStatus(db?'名称已保存':'临时模式 · 请及时备份');
+  }catch(err){alert(err.message)}
+  finally{$('saveRename').disabled=false}
+ };
+ $('renameDialog').showModal();input.focus();input.select();
+}
+let changedNames=[];
+function diffList(){
+ const box=$('diffRows');box.replaceChildren();
+ for(const id of changedNames){
+  const c=byID.get(id);
+  const b=btn(box,'',()=>editName(c));
+  el('b',b,Naming.display(c));
+  el('span',b,'导入名 · '+c.title);
+  if(c.titleHistory?.length)el('span',b,'其他名称 · '+c.titleHistory.join(' / '));
+ }
+}
+function showDifferences(ids){
+ changedNames=[...ids];diffList();$('differences').showModal();
+}
+$('closeDiff').onclick=()=>$('differences').close();
+$('rename').onclick=()=>editName(current);
+$('cancelRename').onclick=()=>$('renameDialog').close();
