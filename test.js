@@ -54,3 +54,27 @@ assert.equal(layout.children.get('study')[0],study2);
 assert.equal(layout.roots[0].members[0],mainChat);
 assert.equal(Projects.layout(rows4,edges,folders,'none').roots.length,1);
 assert.equal(Projects.key({}),'unknown');
+
+const Names=require('./naming.js');
+const old={...a,title:'Original',projectId:'A',projectName:'Alpha',pictures:[],updated:10,archiveStamp:11};
+const later={...old,title:'Changed',projectName:'Beta',archiveStamp:12};
+function merged(c,next){
+ const result=Names.combine(new Map([[c.id,c]]),[next]);
+ return result.changes.get(c.id)||c;
+}
+const renamed={...old,titleAlias:'My label',projectAlias:'Local project'};
+const res=merged(renamed,later);
+assert.equal(res.title,'Changed');
+assert.equal(res.projectName,'Beta');
+assert.equal(res.projectAlias,'Local project');
+assert.equal(Names.display(res),'My label');
+assert(Names.search(res,'original')&&Names.search(res,'changed'));
+assert.equal(merged(later,old).title,'Changed');
+assert.equal(merged(old,{...later,archiveStamp:11}).title,'Original');
+assert.equal(merged({...res,titleAlias:'',projectAlias:''},renamed).titleAlias,'');
+assert.equal(merged({...res,titleAlias:'',projectAlias:''},renamed).projectAlias,'');
+assert.equal(merged(renamed,{...later,projectId:'B'}).projectAlias,undefined);
+assert.equal(merged(old,{...later,updated:11,archiveStamp:0}).title,'Changed');
+assert(!Names.combine(new Map([[res.id,res]]),[later]).changes.size);
+assert.equal(Names.combine(new Map([[old.id,old]]),[{...old,id:'separate'}]).changes.size,1);
+assert(Core.markdown([[{...res,exportProject:'Local project'},res.versions[0]]],false).includes('My label\n\n> 所属项目 · Local project'));
