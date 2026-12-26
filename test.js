@@ -35,3 +35,22 @@ async function main(){
  console.log('OK');
 }
 main().catch(e=>{console.error(e);process.exitCode=1});
+
+const Projects=require('./projects.js');
+const mainChat=Core.parse({...base,id:'root',conversation_template_id:'g-custom'});
+const study=Core.parse({...base,id:'study',conversation_template_id:'g-p-lesson'});
+const study2=Core.parse({...base,id:'study2',project_id:'g-p-lesson'});
+const other=Core.parse({...base,id:'other',project:{id:'g-p-other',name:'Lesson'}});
+const rows4=[mainChat,study,study2,other];
+Projects.enrich(rows4,[[{id:'g-p-lesson',title:'Lesson'}]]);
+const folders=Projects.groups(rows4);
+assert.equal(folders.size,3);
+assert.equal(folders.get('none').title,'主空间');
+assert.equal(folders.get('id:g-p-lesson').title,'Lesson');
+const edges=new Map([['study2',{parent:'study'}],['other',{parent:'study'}]]);
+const layout=Projects.layout(rows4,edges,folders,'');
+assert.equal(layout.parents.size,1);
+assert.equal(layout.children.get('study')[0],study2);
+assert.equal(layout.roots[0].members[0],mainChat);
+assert.equal(Projects.layout(rows4,edges,folders,'none').roots.length,1);
+assert.equal(Projects.key({}),'unknown');
