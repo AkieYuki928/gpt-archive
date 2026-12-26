@@ -1,5 +1,6 @@
 'use strict';
 const Core=(()=>{
+const projects=typeof module!=='undefined'?require('./projects.js'):Projects;
 const normalize=s=>String(s||'').trim().toLowerCase();
 function parse(c){
  const map=c.mapping, id=c.conversation_id||c.id;
@@ -28,7 +29,7 @@ function parse(c){
   const sig=JSON.stringify(keys);
   if(!seen.has(sig)){versions.push(keys.reverse().map(k=>msgs.get(k)));seen.add(sig)}
  }
- return {id,title:String(c.title||'无标题'),created:+c.create_time||0,updated:+c.update_time||+c.create_time||0,hint,versions};
+ return {...projects.fields(c),id,title:String(c.title||'无标题'),created:+c.create_time||0,updated:+c.update_time||+c.create_time||0,hint,versions};
 }
 function prefix(a,b){
  let i=0;while(i<a.length&&i<b.length&&a[i].id===b[i].id&&a[i].role===b[i].role&&a[i].body===b[i].body)i++;return i;
@@ -72,7 +73,9 @@ async function read(file){
  const limit=256*1024*1024;
  if(/\.json$/i.test(file.name)){
   if(file.size>limit)throw Error('JSON 超过 256 MiB');
-  return JSON.parse(await file.text()).map(parse);
+  const doc=JSON.parse(await file.text());
+  const out=(Array.isArray(doc)?doc:doc.conversations).map(parse);
+  projects.enrich(out,[doc.projects]);return out;
  }
  const tail=await bytes(Math.max(0,file.size-65557),65557),t=view(tail);
  let i=tail.length-22;
@@ -80,7 +83,7 @@ async function read(file){
  if(i<0)throw Error('ZIP 不完整或格式错误');
  const size=t.getUint32(i+12,true),start=t.getUint32(i+16,true);
  if(size>32*1024*1024||start===0xffffffff)throw Error('暂不支持 ZIP64 或超大目录');
- const dir=await bytes(start,size),d=view(dir),rows=[],entries=new Map();
+ const dir=await bytes(start,size),d=view(dir),rows=[],entries=new Map(),catalogs=[];
  async function extract(entry,cap){
   const {pos,method,flags,len,packed,crc32}=entry;
   if(len>cap)throw Error('文件过大');
@@ -103,13 +106,23 @@ async function read(file){
   const entry={pos:l(42),method:u(10),flags:u(8),len:l(24),packed:l(20),crc32:l(16)};
   const base=name.split('/').pop();
   if(base)entries.set(base,entry);
+  if(/^(projects|project_metadata|gizmos)\.json$/i.test(base)||/(?:^|\/)projects\/[^/]+\/metadata\.json$/i.test(name)){
+   try{
+    const doc=JSON.parse(decode(await extract(entry,16*1024*1024)));
+    if(name.endsWith('/metadata.json'))catalogs.push([{id:name.split('/').at(-2),...(doc.project||doc)}]);
+    else catalogs.push(doc);
+   }catch{/* Optional metadata must not prevent reading valid conversations. */}
+  }
   if(/^conversations(?:[-_]\d+)?\.json$/i.test(base)){
    total+=entry.len;if(total>limit)throw Error('对话数据超过 256 MiB');
-   for(const c of JSON.parse(decode(await extract(entry,limit))))rows.push(parse(c));
+   const doc=JSON.parse(decode(await extract(entry,limit)));
+   if(doc.projects)catalogs.push(doc.projects);
+   for(const c of Array.isArray(doc)?doc:doc.conversations)rows.push(parse(c));
   }
   k+=46+u(28)+u(30)+u(32);
  }
  if(!rows.length)throw Error('未找到 conversations.json 中的对话');
+ projects.enrich(rows,catalogs);
  const lib=entries.get('library_files.json');
  const info=lib?JSON.parse(decode(await extract(lib,32*1024*1024))):[];
  const catalog=new Map(),byThread=new Map(),cache=new Map();
