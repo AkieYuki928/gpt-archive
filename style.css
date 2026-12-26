@@ -124,3 +124,16 @@ figure a{display:inline-block;margin-top:5px;color:var(--green);font-size:12px;o
 #backupStatus:empty{display:none}
 @media(max-width:1230px){#state{display:none}}
 @media(max-width:840px){header{height:auto;min-height:94px;flex-wrap:wrap;gap:5px}main{height:calc(100vh - 98px)}}
+.filter{display:flex;gap:5px;margin-top:10px}
+.filter select{min-width:0;flex:1;text-overflow:ellipsis}
+.filter button,.filter select{padding:6px 7px;font-size:13px}
+.node.folderNode{background:var(--primary);border:0;color:white;box-shadow:0 4px 13px #16231e20}
+.node.folderNode button:first-of-type,.node.folderNode small{color:white;background:transparent}
+.node.folderNode button:first-of-type{padding-left:14px}
+.node.folderNode small{opacity:.86}
+#projectsDialog{width:min(540px,94vw)}
+#names{max-height:46vh;overflow:auto;margin:14px 0}
+#names label{display:block;padding:12px 4px;border-top:1px solid var(--line)}
+#names input,#matchLink{width:100%;margin:6px 0}
+#names span{display:block;font-size:12px;overflow-wrap:anywhere}
+#meta .origin{padding:0;border:0;background:none;font-size:inherit;color:var(--green);text-decoration:underline}
