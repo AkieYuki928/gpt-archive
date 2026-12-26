@@ -61,7 +61,7 @@ function markdown(rows,dedup){
    const n=prefix(path,rows[j][1]);if(n>cut){cut=n;source=j+1}
   }
   const note=cut?'\n\n> 前 '+cut+' 条消息与第 '+source+' 篇相同，沿用其开头。':'';
-  return '## '+(i+1)+' · '+c.title.replace(/[\r\n]/g,' ')+note+'\n\n'+path.slice(cut).map((m,j)=>
+  return '## '+(i+1)+' · '+(c.titleAlias||c.title).replace(/[\r\n]/g,' ')+(c.exportProject?'\n\n> 所属项目 · '+c.exportProject.replace(/[\r\n]/g,' '):'')+note+'\n\n'+path.slice(cut).map((m,j)=>
    '### '+(cut+j+1)+' · '+(m.role==='user'?'用户':'ChatGPT')+(m.time?' · '+new Date(m.time*1000).toISOString():'')+'\n\n'+m.body).join('\n\n');
  });
  return '# GPT Archive\n\n'+sections.join('\n\n---\n\n')+'\n';
@@ -117,7 +117,9 @@ async function read(file){
    total+=entry.len;if(total>limit)throw Error('对话数据超过 256 MiB');
    const doc=JSON.parse(decode(await extract(entry,limit)));
    if(doc.projects)catalogs.push(doc.projects);
-   for(const c of Array.isArray(doc)?doc:doc.conversations)rows.push(parse(c));
+   // Use the embedded ZIP timestamp only as a tie-breaker, never the download filename.
+   const stamp=(u(14)>>>9)>0?u(14)*65536+u(12):0;
+   for(const c of Array.isArray(doc)?doc:doc.conversations)rows.push({...parse(c),archiveStamp:stamp});
   }
   k+=46+u(28)+u(30)+u(32);
  }
