@@ -2,8 +2,8 @@
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>GPT Archive · 本地对话馆</title><link rel="stylesheet" href="style.css">
-<script defer src="projects.js"></script><script defer src="core.js"></script><script defer src="katex.js"></script><script defer src="acorn.js"></script><script defer src="widgets.js"></script><script defer src="render.js"></script><script defer src="portable.js"></script><script defer src="app.js"></script></head>
+<title>GPT Archive · 本地对话馆 0.41</title><link rel="stylesheet" href="style.css">
+<script defer src="projects.js"></script><script defer src="core.js"></script><script defer src="katex.js"></script><script defer src="acorn.js"></script><script defer src="widgets.js"></script><script defer src="render.js"></script><script defer src="portable.js"></script><script defer src="naming.js"></script><script defer src="app.js"></script></head>
 <body>
 <header>
 <strong><svg width="30" height="30" viewBox="0 0 32 32" fill="none"><rect width="32" height="32" rx="9" fill="#166452"/><path d="M8 9h5q3 0 3 3 0-3 3-3h5v13h-5q-3 0-3 2 0-2-3-2H8ZM16 12v12" stroke="white" stroke-width="1.7"/></svg> GPT Archive</strong>
@@ -14,7 +14,7 @@
 </header>
 <main>
 <aside><input type="search" id="search" placeholder="搜索项目、标题和正文　 Ctrl K" aria-label="搜索对话">
-<div class="filter"><select id="project" aria-label="按项目筛选"></select><button id="manage">项目名</button></div>
+<div class="filter"><select id="project" aria-label="按项目筛选"></select><button id="manage">项目改名</button></div>
 <div class="bar"><small id="count"></small><button id="all">全选</button><button id="clear">清空选择</button></div>
 <div id="list"></div></aside>
 <section id="reader">
@@ -23,7 +23,7 @@
 <g fill="#e1efe9" stroke="#70a795"><rect x="12" y="39" width="76" height="34" rx="9"/><rect x="146" y="4" width="79" height="34" rx="9"/><rect x="146" y="74" width="79" height="34" rx="9"/></g><path stroke="#276b55" stroke-width="3" stroke-linecap="round" d="M26 52h44m-44 8h22m113-43h48m-48 8h26m-26 62h44m-44 8h22"/></svg>
 <h1>从一段对话，读到每条分支</h1><p>拖入 ChatGPT 导出的 ZIP，或选择 conversations.json。<br>数据在本机解析，重新打开可继续阅读。</p>
 <button class="primary" id="pick">选择本地文件</button></div>
-<div id="head" hidden><div class="grow"><h2 id="title"></h2><small id="meta"></small></div><button id="format">原文</button><select id="versions" aria-label="对话版本"></select><button id="locate">定位到图谱 ↗</button></div>
+<div id="head" hidden><div class="grow"><h2 id="title"></h2><small id="meta"></small></div><button id="rename">改名</button><button id="format">原文</button><select id="versions" aria-label="对话版本"></select><button id="locate">定位到图谱 ↗</button></div>
 <div id="body"></div></section>
 <section id="outline"><small>提问目录</small><div id="questions"></div></section>
 <section id="tree" hidden>
@@ -51,14 +51,24 @@
 <h3>自动保存在哪里？</h3>
 <p id="storeInfo"></p>
 <p>在 Windows 上查看浏览器配置目录，请在新标签页输入 <code id="profileURL"></code>，找到“个人资料路径”（Profile Path）。请勿直接编辑其中的数据库文件。</p>
-<h3>保存一份看得见的档案</h3>
-<p>备份包含已导入的聊天、不同版本和已恢复的图片，不含原始 ZIP、其他附件及外观偏好。文件未加密，请保存在私人目录。恢复时按对话 ID 合并，保留更新的版本。</p>
-<div class="actions"><button id="restore">恢复备份</button><button id="backup" class="primary">另存为 .gpta</button></div>
+<h3>整库导出与恢复</h3>
+<p>备份包含对话、项目名称、本地改名、历史名称、不同版本和已恢复的图片，不含原始 ZIP、其他附件及外观偏好。文件未加密，请保存在私人目录。恢复时按对话 ID 合并，保留更新的版本。</p>
+<div class="actions"><button id="restore">恢复备份</button><button id="backup" class="primary">整库导出 .gpta</button></div>
 <input hidden id="backupFile" type="file" accept=".gpta">
 <p id="backupStatus" role="status"></p>
 </dialog><dialog id="projectsDialog">
-<h2>项目名称</h2>
-<p>同一 ID 的聊天会自动归类。缺少项目名时，可对照聊天标题补名，也可粘贴 ChatGPT 项目链接来匹配 ID。名称只保存在本地和备份里。</p>
+<h2>项目改名</h2>
+<p>清空输入框并保存即可恢复导出包的名称。同一 ID 的聊天会自动归类。缺少项目名时，可对照聊天标题补名，也可粘贴 ChatGPT 项目链接来匹配 ID。名称只保存在本地和备份里。</p>
 <input id="matchLink" placeholder="粘贴项目链接匹配 ID（可选）"><small id="matchInfo"></small><div id="names"></div>
 <div class="actions"><button id="dismissNames">取消</button><button class="primary" id="saveNames">保存名称</button></div>
-</dialog></body></html>
+</dialog><dialog id="renameDialog">
+<form id="renameForm">
+<h2>对话改名</h2>
+<p>本地名称优先显示。清空后保存，今后跟随导入名称。</p>
+<label>本地名称<input id="alias" maxlength="300" autocomplete="off" placeholder="跟随导入名称"></label>
+<div id="sourceNames"></div>
+<div class="actions"><button type="button" id="cancelRename">取消</button><button class="primary" id="saveRename">保存</button></div>
+</form></dialog>
+<dialog id="differences"><h2>导入名称变化</h2><p>本地改名保留。没有本地名时采用较新的导入名，时间无法区分时沿用已有名称。点击一项可查看和选择名称。</p>
+<div id="diffRows"></div><div class="actions"><button id="closeDiff">完成</button></div></dialog>
+</body></html>
