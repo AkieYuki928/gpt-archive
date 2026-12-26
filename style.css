@@ -133,7 +133,17 @@ figure a{display:inline-block;margin-top:5px;color:var(--green);font-size:12px;o
 .node.folderNode small{opacity:.86}
 #projectsDialog{width:min(540px,94vw)}
 #names{max-height:46vh;overflow:auto;margin:14px 0}
-#names label{display:block;padding:12px 4px;border-top:1px solid var(--line)}
+#names .nameRow{display:block;padding:12px 4px;border-top:1px solid var(--line)}
 #names input,#matchLink{width:100%;margin:6px 0}
 #names span{display:block;font-size:12px;overflow-wrap:anywhere}
 #meta .origin{padding:0;border:0;background:none;font-size:inherit;color:var(--green);text-decoration:underline}
+#alias{display:block;width:100%;margin:6px 0 15px}
+#sourceNames,#diffRows{max-height:42vh;overflow:auto;margin:10px 0 20px}
+#sourceNames small{margin:10px 0 4px}
+#sourceNames button,#diffRows button,#names button{display:block;width:100%;text-align:left;white-space:normal;overflow-wrap:anywhere;margin:5px 0}
+#diffRows span{display:block;color:var(--gray);font-size:12px}
+#names button{font-size:12px;color:var(--green)}
+#head{gap:6px}
+#head button{padding:6px 9px}
+#head .grow{min-width:145px}
+.filter button{font-size:12px}
